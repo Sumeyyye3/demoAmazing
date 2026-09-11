@@ -1,25 +1,36 @@
-.PHONY: install run debug clean lint lint-strict test
+PYTHON = python3
+PIP = pip3
+POETRY = poetry
+APP = a_maze_ing.py config.txt
+
+.PHONY: all install run debug clean fclean re lint lint-strict
+
+all: run lint clean
 
 install:
-	pip install .
+	$(PIP) install flake8
+	$(PIP) install mypy
+	$(PIP) install poetry
+	$(POETRY) install
 
 run:
-	python3 a_maze_ing.py config.txt
+	$(POETRY) run $(PYTHON) $(APP)
 
 debug:
-	python3 -m pdb a_maze_ing.py config.txt
-
-clean:
-	rm -rf __pycache__ .mypy_cache .pytest_cache build dist *.egg-info src/mazegen/__pycache__ tests/__pycache__
-	rm -f maze.txt
+	PYTHONASYNCIODEBUG=1 $(POETRY) run $(PYTHON) -m pdb $(APP)
 
 lint:
-	flake8 .
-	mypy . --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
+	$(POETRY) run flake8 .
+	$(POETRY) run mypy . --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
+	@echo "No flake8 or mypy errors found."
+clean:
+	find . -type d -name "__pycache__" -exec rm -rf {} +
+	find . -type f -name "*.pyc" -delete
+	rm -rf .pytest_cache .build .mypy_cache
 
-lint-strict:
-	flake8 .
-	mypy --strict .
+fclean: clean
+	$(POETRY) env remove --all 2>/dev/null || true
+	rm -rf .venv
+	rm -rf poetry.lock
 
-test:
-	pytest tests/
+re: fclean install

@@ -1,0 +1,180 @@
+import random
+from typing import Dict, List, Optional, Tuple
+from fourty_two import get_block, get_kruskal, to_xy
+from print_maze import write_maze_txt
+from generate_false import generate_pacman_maze
+from pathfinder import find_shortest_path
+
+
+class Colors:
+    wall_color_palette = [
+        "\033[97m",
+        "\033[96m",
+        "\033[92m",
+        "\033[93m",
+        "\033[94m",
+        "\033[98m",
+        "\033[91m",
+        "\033[95m",
+        "\033[96m",
+    ]
+
+
+def print_with_colored(
+    cells: List[List[Dict[str, bool]]],
+    entry: Tuple[int, int],
+    exit: Tuple[int, int],
+    wall_color: str,
+    path_coords: Optional[List[Tuple[int, int]]],
+) -> None:
+    reset = "\033[0m"
+    extry_exit_color = "\033[95m"
+    path_color = "\033[1m\033[95m"
+    number_color = "\033[1m\033[95m"
+
+    height = len(cells)
+    width = len(cells[0])
+
+    if path_coords:
+        path_set = set(path_coords)
+    else:
+        path_set = set()
+
+    blocked_cells = get_block(height, width)
+
+    # entry/exit (x, y) = (sütun, satır) formatında geliyor; aşağıdaki
+    # döngüde x satır indeksi, y sütun indeksi, o yüzden (satır, sütun)'a
+    # çeviriyoruz.
+    entry_row_col = (entry[1], entry[0])
+    exit_row_col = (exit[1], exit[0])
+
+    print(f"{wall_color}*{'-----*' * width}{reset}")
+
+    for x in range(height):
+        row_str = f"{wall_color}|{reset}"
+        bottom_str = f"{wall_color}*{reset}"
+
+        for y in range(width):
+            cell = cells[x][y]
+
+            if (x, y) == entry_row_col:
+                row_str += f"  {extry_exit_color}\u2764{reset}  "
+            elif (x, y) == exit_row_col:
+                row_str += f"  {extry_exit_color}\u2764{reset}  "
+            elif (x, y) in path_set:
+                row_str += f"  {path_color}.{reset}  "
+            elif (x, y) in blocked_cells:
+                row_str += f"  {number_color}\u2764{reset}  "
+            else:
+                row_str += "     "
+
+            # Doğu (E) duvarı için blocked_cells kontrolü
+            east_neighbor_blocked = (
+                y + 1 < width and (x, y + 1) in blocked_cells
+            )
+            if (cell["E"] or (x, y) in blocked_cells
+                    or east_neighbor_blocked):
+                row_str += f"{wall_color}|{reset}"
+            else:
+                row_str += " "
+
+            # Güney (S) duvarı için blocked_cells kontrolü
+            south_neighbor_blocked = (
+                x + 1 < height and (x + 1, y) in blocked_cells
+            )
+            if (cell["S"] or (x, y) in blocked_cells
+                    or south_neighbor_blocked):
+                bottom_str += f"{wall_color}-----*{reset}"
+            else:
+                bottom_str += f"     {wall_color}*{reset}"
+
+        print(row_str)
+        print(bottom_str)
+
+
+def path_cell_coords(
+    entry: Tuple[int, int], path_str: str
+) -> List[Tuple[int, int]]:
+    """Converts a path string (N/E/S/W moves) into a list of (row, col)
+    grid coordinates, matching the cells[row][col] indexing used by
+    print_with_colored. `entry` is given as (x, y) = (col, row).
+    """
+    moves: Dict[str, Tuple[int, int]] = {
+        "N": (-1, 0),
+        "S": (1, 0),
+        "E": (0, 1),
+        "W": (0, -1),
+    }
+    entry_x, entry_y = entry
+    row, col = entry_y, entry_x
+    coords = [(row, col)]
+    for direction in path_str:
+        drow, dcol = moves[direction]
+        row, col = row + drow, col + dcol
+        coords.append((row, col))
+    return coords
+
+
+def menu(
+    config: Dict, cells: List[List[Dict[str, bool]]], shortest_path: str
+) -> None:
+    entry = config["ENTRY"]
+    exit = config["EXIT"]
+    color_index = 0
+    show_path = False
+
+    height = len(cells)
+    width = len(cells[0])
+    number_cells = get_block(height, width)
+
+    maze = cells
+
+    while True:
+        print("\n=== A-Maze-ing ===")
+        print("1. Re-generate a new maze")
+        print("2. Show / Hide the shortest path")
+        print("3. Rotate the wall colours")
+        print("4. Quit")
+
+        choice = input("Choice? (1-4): ").strip()
+        blocked_cell = get_block(config["HEIGHT"], config["WIDTH"])
+        if choice == "1":
+            new_seed = random.randint(0, 10**9)
+            if config["PERFECT"]:
+                maze = get_kruskal(config, number_cells, new_seed)
+            elif not config["PERFECT"]:
+                maze = generate_pacman_maze(
+                    config["WIDTH"], config["HEIGHT"],
+                    new_seed, to_xy(blocked_cell)
+                )
+            try:
+                shortest_path = find_shortest_path(maze, entry, exit)
+            except ValueError as e:
+                print(f"Error while computing the shortest path: {e}")
+                shortest_path = ""
+            show_path = False
+        elif choice == "2":
+            show_path = not show_path
+        elif choice == "3":
+            color_index = color_index + 1
+            if color_index >= len(Colors.wall_color_palette):
+                color_index = 0
+        elif choice == "4":
+            print("Byy <3 <3 <3")
+            break
+        else:
+            print("Invalid choice, please enter a number between 1 and 4.")
+            continue
+
+        write_maze_txt(maze, config["OUTPUT_FILE"],
+                       entry, exit, shortest_path)
+
+        if show_path and shortest_path:
+            shortest_coord = path_cell_coords(entry, shortest_path)
+        else:
+            shortest_coord = None
+
+        print_with_colored(
+            maze, entry, exit,
+            Colors.wall_color_palette[color_index], shortest_coord
+        )
